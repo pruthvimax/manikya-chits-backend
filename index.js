@@ -45,6 +45,8 @@ import advanceRoutes from "./routes/advanceRoutes.js";
 import { startSpinReminders } from "./realtime/spinReminders.js";
 import { startAuctionReminders } from "./realtime/auctionReminders.js";
 import auctionSeenRoutes from "./routes/auctionSeenRoutes.js";
+import winnerHistoryRoutes from "./routes/winnerHistoryRoutes.js";
+import winnerDetailRoutes from "./routes/winnerDetailRoutes.js";
 import { startAutoSpin } from "./realtime/autoSpin.js";
 import { startFollowUpReminders } from "./realtime/followUpReminders.js";
 import { employeeAccessMiddleware } from "./realtime/employeeAccess.js";
@@ -146,6 +148,8 @@ app.use("/api/groups", penaltyWaiverRoutes);
 app.use("/api/groups", memberDividendRoutes);
 app.use("/api/group-id-setting", groupIdSettingRoutes);
 app.use("/api/auction-seen", auctionSeenRoutes);
+app.use("/api/winner-history", winnerHistoryRoutes);
+app.use("/api/winner-detail", winnerDetailRoutes);
 app.use("/api/call-followup", callFollowUpRoutes);
 app.use("/api/penalty-waivers", penaltyWaiverReportRouter);
 

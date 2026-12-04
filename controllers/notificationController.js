@@ -352,6 +352,9 @@ export const getNotifications = async (req, res) => {
 
         bidNowEnabled:
           notification.bidNowEnabled !== false,
+        // Google Meet auction: the amount the admin entered in the Meet spin panel
+        meetBid: Number(notification.meetSpinBid) || 0,
+        meetCount: (notification.meetSpinIds || []).length, // members on the Meet spin wheel
 
         audienceMemberIds:
           notification.audienceMemberIds || [],
@@ -1092,6 +1095,9 @@ export const getUserNotifications = async (
 
         bidNowEnabled:
           notification.bidNowEnabled !== false,
+        // Google Meet auction: the amount the admin entered in the Meet spin panel
+        meetBid: Number(notification.meetSpinBid) || 0,
+        meetCount: (notification.meetSpinIds || []).length, // members on the Meet spin wheel
 
         // for the member's reminder list
         startDate: notification.startDate || "",
