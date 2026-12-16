@@ -10,6 +10,7 @@ const memberSchema = new mongoose.Schema({
   aadhaar: { type: String, required: true },
   joiningDate: { type: Date, default: Date.now },
   lastLogin: { type: Date }, // ✅ NEW (real-time login)
+  sessionToken: { type: String, default: "" }, // one phone at a time: only the newest login is valid
   status: { type: String, enum: ["active", "inactive"], default: "active" },
 });
 

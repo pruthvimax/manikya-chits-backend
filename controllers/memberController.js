@@ -1,6 +1,8 @@
 import Member from "../models/Member.js";
 import bcrypt from "bcryptjs";
 import Group from "../models/Group.js";
+import PushToken from "../models/PushToken.js";
+import crypto from "crypto";
   
 
 /* ================= ADD MEMBER ================= */
@@ -140,10 +142,17 @@ export const loginUser = async (req, res) => {
     }
 
     member.lastLogin = new Date();
+    // one phone at a time: this login becomes the only valid one, the older phone is logged out by its next check
+    member.sessionToken = crypto.randomUUID();
     await member.save();
+    // stop notifications on the older phone (the new phone registers its own token after login)
+    try {
+      await PushToken.deleteMany({ userid: member.userid });
+    } catch {}
 
     res.json({
       message: "Login successful",
+      sessionToken: member.sessionToken,
       member: {
         userid: member.userid,
         username: member.username,

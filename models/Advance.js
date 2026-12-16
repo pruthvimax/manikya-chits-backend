@@ -8,6 +8,7 @@ const advanceSchema = new mongoose.Schema(
     memberName: { type: String, default: "" },
     groupId: { type: String, required: true, index: true }, // group code, e.g. 01B30
     groupMemberId: { type: String, required: true }, // the seat inside that group
+    clientRef: { type: String, default: "", index: true }, // set by the app so a re-sent request is never added twice
 
     amount: { type: Number, required: true }, // extra amount received
     remaining: { type: Number, required: true }, // still waiting to be added to a month
