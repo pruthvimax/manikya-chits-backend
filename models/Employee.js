@@ -17,6 +17,9 @@ const employeeSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  // one phone at a time: only the newest login is valid
+  sessionToken: { type: String, default: "" },
+  sessionAt: { type: Date },
   createdAt: { type: Date, default: Date.now },
 });
 

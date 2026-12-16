@@ -2,6 +2,8 @@ import bcrypt from "bcryptjs";
 import Employee from "../models/Employee.js";
 import Group from "../models/Group.js";
 import Member from "../models/Member.js";
+import PushToken from "../models/PushToken.js";
+import crypto from "crypto";
 
 /* =================================================
    EMPLOYEE CRUD
@@ -141,8 +143,17 @@ export const loginEmployee = async (req, res) => {
       return res.status(401).json({ message: "Invalid password" });
     }
 
+    // one phone at a time: this login becomes the only valid one, the older phone is logged out by its next check
+    const sessionToken = crypto.randomUUID();
+    await Employee.updateOne({ emp_id }, { $set: { sessionToken, sessionAt: new Date() } });
+    // stop notifications on the older phone (the new phone registers its own token after login)
+    try {
+      await PushToken.deleteMany({ userid: `emp:${employee.emp_id}` });
+    } catch {}
+
     res.json({
       message: "Login successful",
+      sessionToken,
       employee: {
         emp_id: employee.emp_id,
         name: employee.name,

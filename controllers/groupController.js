@@ -434,6 +434,79 @@ export const deletePaymentByIndex = async (req, res) => {
   res.json({ message: "Payment deleted successfully" });
 };
 
+/* ================= SPEED: load only THIS member's seats =================
+   Old way loaded every member of every group (payments included) and filtered in JS.
+   New way cuts each group down to this member's seats inside MongoDB, then builds the
+   same Mongoose documents, so the code below works unchanged.
+   Any error -> the old query is used. Turn off without redeploy: set env FAST_MY_CHITS=off */
+const fastOn = () => process.env.FAST_MY_CHITS !== "off";
+
+const onlyMySeats = (userid) => ({
+  $filter: { input: "$members", as: "m", cond: { $eq: ["$$m.memberId", userid] } },
+});
+
+export const loadMyGroupsOld = (userid) =>
+  Group.find(
+    { "members.memberId": userid },
+    { groupId: 1, chitId: 1, totalCollections: 1, members: 1, collectionPlans: 1 }
+  );
+
+export const loadMyGroups = async (userid) => {
+  if (!fastOn() || typeof userid !== "string") return loadMyGroupsOld(userid);
+  const t0 = Date.now();
+  try {
+    const docs = await Group.aggregate([
+      { $match: { "members.memberId": userid } },
+      {
+        $project: {
+          groupId: 1,
+          chitId: 1,
+          totalCollections: 1,
+          collectionPlans: 1,
+          members: onlyMySeats(userid),
+        },
+      },
+    ]);
+    console.log(`⚡ my-chits groups loaded (${docs.length}) in ${Date.now() - t0}ms`);
+    return docs.map((d) => Group.hydrate(d));
+  } catch (e) {
+    console.error("⚠️ fast my-chits failed, using old query:", e.message);
+    return loadMyGroupsOld(userid);
+  }
+};
+
+export const loadGroupForMemberOld = (groupId) =>
+  Group.findOne(
+    { groupId },
+    { groupId: 1, chitId: 1, groupName: 1, members: 1, collectionPlans: 1 }
+  );
+
+export const loadGroupForMember = async (groupId, userid) => {
+  if (!fastOn() || typeof userid !== "string" || typeof groupId !== "string")
+    return loadGroupForMemberOld(groupId);
+  const t0 = Date.now();
+  try {
+    const [doc] = await Group.aggregate([
+      { $match: { groupId } },
+      { $limit: 1 },
+      {
+        $project: {
+          groupId: 1,
+          chitId: 1,
+          groupName: 1,
+          collectionPlans: 1,
+          members: onlyMySeats(userid),
+        },
+      },
+    ]);
+    console.log(`⚡ account-copy group loaded in ${Date.now() - t0}ms`);
+    return doc ? Group.hydrate(doc) : null;
+  } catch (e) {
+    console.error("⚠️ fast account-copy failed, using old query:", e.message);
+    return loadGroupForMemberOld(groupId);
+  }
+};
+
 /* ================= USER: MY CHITS ================= */
 export const getMyChits = async (req, res) => {
   try {
@@ -441,16 +514,7 @@ export const getMyChits = async (req, res) => {
 
     console.log("🔥 My Chits API hit for user:", userid);
 
-    const groups = await Group.find(
-      { "members.memberId": userid },
-      {
-        groupId: 1,
-        chitId: 1,
-        totalCollections: 1,
-        members: 1,
-        collectionPlans: 1,
-      }
-    );
+    const groups = await loadMyGroups(userid);
 
     if (!groups || groups.length === 0) {
       return res.json([]);
@@ -533,16 +597,7 @@ export const getMyAccountCopy = async (req, res) => {
     // ✅ Get groupMemberId from query params (optional)
     const { groupMemberId } = req.query;
 
-    const group = await Group.findOne(
-      { groupId },
-      {
-        groupId: 1,
-        chitId: 1,
-        groupName: 1,
-        members: 1,
-        collectionPlans: 1,
-      }
-    );
+    const group = await loadGroupForMember(groupId, userid);
 
     if (!group) {
       return res.status(404).json({ message: "Group not found" });

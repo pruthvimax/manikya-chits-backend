@@ -178,7 +178,7 @@ export const runAdvanceSync = (groupCode) =>
 /* ---------- POST /api/advance ---------- */
 export const createAdvance = async (req, res) => {
   try {
-    const { groupId, groupMemberId, monthIndex, amount, paymentMode, employeeId, employeeName, employeePhone, memberName } = req.body || {};
+    const { groupId, groupMemberId, monthIndex, amount, paymentMode, employeeId, employeeName, employeePhone, memberName, clientRef } = req.body || {};
     const extra = num(amount);
     if (!groupId || !groupMemberId || !(extra > 0)) {
       return res.status(400).json({ success: false, message: "groupId, groupMemberId and a positive amount are required" });
@@ -188,8 +188,15 @@ export const createAdvance = async (req, res) => {
     const seat = group?.members?.find((m) => m.groupMemberId === groupMemberId);
     if (!seat) return res.status(404).json({ success: false, message: "Member not found in this group" });
 
+    const ref = clientRef ? String(clientRef).slice(0, 120) : "";
     const result = await locked(async () => {
+      if (ref) {
+        // the app sent the same request again (bad network): it is already saved, do not add it twice
+        const dup = await Advance.findOne({ clientRef: ref }).lean();
+        if (dup) return { advance: dup, applied: [], duplicate: true };
+      }
       const adv = await Advance.create({
+        clientRef: ref,
         userid: String(seat.memberId),
         memberName: memberName || "",
         groupId: String(groupId),
@@ -210,15 +217,36 @@ export const createAdvance = async (req, res) => {
         `We received an extra ${inr(extra)} for ${await memberGroupLabel(groupId)}. It is saved as your advance and will be added to your next month's installment automatically. Collected by ${employeeName || "our employee"}.`
       );
 
-      const applied = await applyAdvances(String(groupId)); // right away, if the next month already exists
-      emitToAll("live:changed", { topic: "advance", method: "POST" });
-      const fresh = await Advance.findById(adv._id).lean();
+      // The advance is ALREADY saved here. A problem while adding it to a month must not
+      // make the employee think the money was not saved (it stays waiting and is added later).
+      let applied = [];
+      let fresh = adv.toObject();
+      try {
+        applied = await applyAdvances(String(groupId)); // right away, if the next month already exists
+        emitToAll("live:changed", { topic: "advance", method: "POST" });
+        fresh = (await Advance.findById(adv._id).lean()) || fresh;
+      } catch (e) {
+        console.error("ADVANCE APPLY ERROR (advance is saved, stays waiting):", e?.message || e);
+      }
       return { advance: fresh, applied: applied.filter((x) => String(x.userid) === String(seat.memberId)) };
     });
 
     res.status(201).json({ success: true, ...result });
   } catch (err) {
     console.error("CREATE ADVANCE ERROR:", err);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+/* ---------- GET /api/advance/check?clientRef=... (did my request get saved?) ---------- */
+export const checkAdvanceRef = async (req, res) => {
+  try {
+    const ref = String(req.query.clientRef || "");
+    if (!ref) return res.status(400).json({ success: false, message: "clientRef is required" });
+    const found = await Advance.exists({ clientRef: ref });
+    res.json({ success: true, exists: !!found });
+  } catch (err) {
+    console.error("ADVANCE CHECK ERROR:", err);
     res.status(500).json({ success: false, message: "Server error" });
   }
 };
